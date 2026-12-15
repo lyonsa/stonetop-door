@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Stonetop</title>
+<style>
+  body { font-family: Georgia, "Times New Roman", serif; background: #f6f1e7; color: #2b2620; margin: 0;
+         min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+  main { max-width: 26rem; padding: 24px; text-align: center; }
+  h1 { font-size: 2.2rem; margin: 0 0 12px; letter-spacing: .02em; }
+  p { line-height: 1.5; }
+  .ways { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+  .ways a { display: block; padding: 12px 16px; border: 2px solid #2b2620; color: #2b2620;
+            text-decoration: none; font-size: 1.05rem; }
+  .ways a:hover { background: #2b2620; color: #f6f1e7; }
+  .soft { color: #6b6257; font-size: .9rem; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #1d1b18; color: #ece4d6; }
+    .ways a { border-color: #ece4d6; color: #ece4d6; }
+    .ways a:hover { background: #ece4d6; color: #1d1b18; }
+    .soft { color: #a99f90; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Stonetop</h1>
+  <p id="status">Finding the way in…</p>
+  <div class="ways">
+    <a id="away" href="https://stonetop.duckdns.org/">Away from Allen’s house</a>
+    <a id="home" href="http://192.168.1.103:8471/">On Allen’s home Wi-Fi</a>
+  </div>
+  <p class="soft">Bookmark this page: it picks the right one for you.</p>
+</main>
+<script>
+// Sends you to the Stonetop portal the way that works from where you are. Allen's router
+// doesn't loop its own public address back inside the house, so on the home Wi-Fi the
+// public name can't be reached: there, use the Mac's home address instead.
+// You're at home when your public IP is the one the portal's DuckDNS name points at.
+(function () {
+  const NAME = "stonetop.duckdns.org";
+  const AWAY = "https://stonetop.duckdns.org";
+  const HOME = "http://192.168.1.103:8471";
+  // A link like .../#/people keeps its path: you land on that page.
+  const path = location.hash.startsWith("#/") ? location.hash.slice(1) : "/";
+  document.getElementById("away").href = AWAY + path;
+  document.getElementById("home").href = HOME + path;
+
+  function within(ms, promise) {
+    return Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error("slow")), ms))]);
+  }
+  async function homeIp() {
+    const url = "https://cloudflare-dns.com/dns-query?type=A&name=" + NAME;
+    const r = await fetch(url, { headers: { Accept: "application/dns-json" }, cache: "no-store" });
+    const answers = ((await r.json()).Answer || []).filter((a) => a.type === 1);
+    return answers.length ? answers[answers.length - 1].data : null;
+  }
+  async function myIp() {
+    const r = await fetch("https://api.ipify.org?format=json", { cache: "no-store" });
+    return (await r.json()).ip;
+  }
+
+  within(5000, Promise.all([homeIp(), myIp()]))
+    .then(([home, mine]) => {
+      if (!home || !mine) throw new Error("no answer");
+      location.replace((home === mine ? HOME : AWAY) + path);
+    })
+    .catch(() => {
+      document.getElementById("status").textContent =
+        "Couldn’t tell where you are. Pick one:";
+    });
+})();
+</script>
+</body>
+</html>
